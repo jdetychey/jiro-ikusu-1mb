@@ -3,7 +3,7 @@
 
 import type { EndReason, Snapshot } from "./core";
 
-export type Cue = "capture" | "bigCapture" | "hit" | "shield" | "cleared" | "over";
+export type Cue = "capture" | "bigCapture" | "hit" | "cleared" | "over";
 
 /** The cues of the step from `before` to `after`. */
 export function cuesBetween(before: Snapshot, after: Snapshot): Cue[] {
@@ -11,12 +11,11 @@ export function cuesBetween(before: Snapshot, after: Snapshot): Cue[] {
   const gained = after.claimBp - before.claimBp;
   if (gained > 0) cues.push(gained >= 500 ? "bigCapture" : "capture");
   if (after.lives < before.lives) cues.push("hit");
-  if (after.shield < before.shield) cues.push("shield");
   return cues;
 }
 
 export function cueOfEnd(end: EndReason, claimBp: number, targetBp: number): Cue {
-  return (end === "Cleared" || end === "Committed") && claimBp >= targetBp ? "cleared" : "over";
+  return end === "Cleared" && claimBp >= targetBp ? "cleared" : "over";
 }
 
 /** [frequency in Hz, seconds] notes of each cue, played in order on a square wave. */
@@ -24,7 +23,6 @@ const NOTES: Record<Cue, [number, number][]> = {
   capture: [[660, 0.06]],
   bigCapture: [[660, 0.06], [880, 0.06], [1320, 0.1]],
   hit: [[180, 0.12], [120, 0.18]],
-  shield: [[330, 0.05]],
   cleared: [[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.25]],
   over: [[392, 0.15], [330, 0.15], [262, 0.35]],
 };

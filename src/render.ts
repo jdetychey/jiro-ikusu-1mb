@@ -17,6 +17,8 @@ export const ENTITY_COLORS = {
   invulnerablePlayer: "#9a9a9a",
   boss: "#ff3cf0",
   bossCore: "#5a0d55",
+  secondBoss: "#ffe03c",
+  secondBossCore: "#5a4c0d",
   minion: "#3cff78",
   minionCore: "#0b3d1d",
 } as const;
@@ -38,13 +40,21 @@ export function cellRect(cellPx: number, x: number, y: number, width: number, he
   return { color, x: x * cellPx, y: y * cellPx, width: width * cellPx, height: height * cellPx };
 }
 
-/** The entities to draw over the grid, back to front: boss, minions, player. The boss has a dark
- *  core and each minion a dark center, so that they differ from the player by shape, not by color
- *  alone. A player that cannot be hurt blinks. */
+/** The color of boss 0, then of boss 1, which has its own so that the player can tell them apart,
+ *  and of the dark core of each. */
+export const BOSS_COLORS = [ENTITY_COLORS.boss, ENTITY_COLORS.secondBoss] as const;
+const BOSS_CORE_COLORS = [ENTITY_COLORS.bossCore, ENTITY_COLORS.secondBossCore] as const;
+
+/** The entities to draw over the grid, back to front: bosses, minions, player. Each boss has a
+ *  dark core and each minion a dark center, so that they differ from the player by shape, not by
+ *  color alone. A player that cannot be hurt blinks. */
 export function entityRects(snapshot: Snapshot, cellPx: number, blinkOn = true, ghost?: { x: number; y: number }): Rect[] {
-  const { boss, player } = snapshot;
-  const rects = [cellRect(cellPx, boss.x, boss.y, boss.size, boss.size, ENTITY_COLORS.boss)];
-  if (boss.size >= 3) rects.push(cellRect(cellPx, boss.x + 1, boss.y + 1, boss.size - 2, boss.size - 2, ENTITY_COLORS.bossCore));
+  const { bosses, player } = snapshot;
+  const rects: Rect[] = [];
+  bosses.forEach((boss, i) => {
+    rects.push(cellRect(cellPx, boss.x, boss.y, boss.size, boss.size, BOSS_COLORS[i] ?? ENTITY_COLORS.boss));
+    if (boss.size >= 3) rects.push(cellRect(cellPx, boss.x + 1, boss.y + 1, boss.size - 2, boss.size - 2, BOSS_CORE_COLORS[i] ?? ENTITY_COLORS.bossCore));
+  });
   for (const minion of snapshot.minions.filter(({ state }) => state === "live")) {
     rects.push(cellRect(cellPx, minion.x, minion.y, 1, 1, ENTITY_COLORS.minion));
     const inset = Math.max(1, Math.floor(cellPx / 3));

@@ -2,10 +2,10 @@
 // blocks WebAssembly. It offers the public surface of `Core` (src/core.ts), bit-exact with the
 // wasm build; test/parity.test.ts holds it to that, tick by tick.
 
-import { CoreError, END_REASONS, type EndReason, GRID_CELLS, HASH_LEN, hex, MISUSE, type Outcome, RUN_LEVELS, type Replayed, type Snapshot } from "../core";
+import { CoreError, endReasonOf, type EndReason, GRID_CELLS, HASH_LEN, hex, MISUSE, type Outcome, RUN_LEVELS, type Replayed, type Snapshot } from "../core";
 import type { Engine } from "../engine-api";
 import { MAX_JOURNAL_LEN } from "../journal";
-import { type Level as EditorLevel, LEVEL_LEN } from "../level";
+import { type Level as EditorLevel, LEVEL_V2_LEN } from "../level";
 import { RULES_VERSION } from "./consts";
 import { fromEditorLevel, toEditorLevel } from "./editor";
 import { ErrorCode, RuleError } from "./error";
@@ -17,7 +17,7 @@ import { Recorder } from "./recorder";
 import { replay as replayJournal, type RawOutcome } from "./replay";
 import { draw } from "./seed";
 import { newCaptureStack } from "./grid";
-import { type EndCode, Mask } from "./types";
+import { Mask } from "./types";
 
 const INPUT_CAPACITY = 16 * 1024;
 
@@ -39,7 +39,7 @@ export class TsCore implements Engine {
 
   validateLevel(level: Uint8Array): number {
     // The length is checked first, so bytes past one more than a level cannot change the code.
-    return ruleCode(() => checkedLevel(level.subarray(0, LEVEL_LEN + 1)));
+    return ruleCode(() => checkedLevel(level.subarray(0, LEVEL_V2_LEN + 1)));
   }
 
   levelId(level: Uint8Array): Uint8Array<ArrayBuffer> {
@@ -64,7 +64,7 @@ export class TsCore implements Engine {
 
   decodeLevel(bytes: Uint8Array): EditorLevel | { code: number } {
     try {
-      return toEditorLevel(decodeLevel(bytes.subarray(0, LEVEL_LEN + 1)));
+      return toEditorLevel(decodeLevel(bytes.subarray(0, LEVEL_V2_LEN + 1)));
     } catch (error) {
       if (error instanceof RuleError) return { code: error.code };
       throw error;
@@ -134,13 +134,12 @@ export class TsCore implements Engine {
   snapshot(): Snapshot {
     const game = this.recorder?.game;
     if (game === undefined) return emptySnapshot();
-    const { player, boss } = game;
+    const { player } = game;
     return {
       player: { x: player.x, y: player.y, cutting: player.cutting },
       lives: player.lives,
-      shield: player.shield,
       invulnerable: player.invulnerable,
-      boss: { x: boss.x, y: boss.y, size: boss.size },
+      bosses: game.bosses.list().map(({ x, y, size }) => ({ x, y, size })),
       minions: game.minions.slots.flatMap((minion) =>
         minion === undefined ? [] : [minion.live ? { state: "live" as const, x: minion.x, y: minion.y, heading: HEADING_CODES[minion.heading] ?? 0 } : { state: "destroyed" as const, x: 0, y: 0, heading: 0 }],
       ),
@@ -163,7 +162,7 @@ export class TsCore implements Engine {
   replay(level: Uint8Array, journal: Uint8Array, weightBp: number): Replayed {
     if (!Number.isInteger(weightBp) || weightBp < 0 || weightBp > 0xffff) throw new CoreError("replay", MISUSE);
     // Bytes past one more than the longest valid level or journal cannot change replay's result.
-    const [levelPart, journalPart] = [level.subarray(0, LEVEL_LEN + 1), journal.subarray(0, MAX_JOURNAL_LEN + 1)];
+    const [levelPart, journalPart] = [level.subarray(0, LEVEL_V2_LEN + 1), journal.subarray(0, MAX_JOURNAL_LEN + 1)];
     checkInputFits(levelPart, journalPart);
     const hashes: Uint8Array[] = [];
     const trace = () => concatenated(hashes);
@@ -180,9 +179,8 @@ export class TsCore implements Engine {
 const EMPTY_SNAPSHOT: Snapshot = {
   player: { x: 0, y: 0, cutting: false },
   lives: 0,
-  shield: 0,
   invulnerable: 0,
-  boss: { x: 0, y: 0, size: 0 },
+  bosses: [],
   minions: [],
   claimBp: 0,
   targetBp: 0,
@@ -230,12 +228,6 @@ function concatenated(hashes: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(hashes.length * HASH_LEN);
   hashes.forEach((hash, tick) => out.set(hash, tick * HASH_LEN));
   return out;
-}
-
-function endReasonOf(code: EndCode): EndReason {
-  const reason = END_REASONS[code - 1];
-  if (reason === undefined) throw new Error(`the core returned end reason ${code}`);
-  return reason;
 }
 
 function outcomeOf(raw: RawOutcome): Outcome {

@@ -25,7 +25,7 @@ export function progressAt(before: Progress, snapshot: Snapshot): Progress {
 
 export function hintFor({ moved, cut, captured }: Progress, targetBp: number): string {
   if (!moved) return "Move along the edge with the arrow keys.";
-  if (!cut) return "Hold A and step into the field to cut a line.";
+  if (!cut) return "Step into the field to cut a line. You move twice as fast while you cut.";
   if (!captured) return "Close the line on the edge to claim the area. Keep it away from the boss.";
-  return `Claim ${targetBp / 100} % to clear the level, then press X to bank it.`;
+  return `Claim ${targetBp / 100} % to clear the level.`;
 }

@@ -36,6 +36,13 @@ describe.each(NAMES)("the game in %s", (name) => {
     return { page, errors };
   }
 
+  /** Pauses the level in play and gives the Run up: there is no key to bank a level any more. */
+  async function giveUp(page: Page): Promise<void> {
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.waitForSelector("#pause:not([hidden])");
+    await page.click("#give-up");
+  }
+
   const canvasHash = (page: Page) => page.evaluate(() => {
     const canvas = document.getElementById("field") as HTMLCanvasElement;
     const data = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -69,7 +76,7 @@ describe.each(NAMES)("the game in %s", (name) => {
       await page.keyboard.down("ArrowUp");
       await page.waitForTimeout(600);
       await page.keyboard.up("ArrowUp");
-      await page.keyboard.press("KeyX");
+      await giveUp(page);
       await page.waitForSelector("#code:not([hidden])");
     }
     expect(errors).toEqual([]);
@@ -99,7 +106,7 @@ describe.each(NAMES)("the game in %s", (name) => {
     const first = await open(STRICT);
     await first.page.click("#run");
     await first.page.waitForFunction(() => document.body.classList.contains("playing"));
-    await first.page.keyboard.press("KeyX");
+    await giveUp(first.page);
     await first.page.waitForSelector("#code:not([hidden])");
     const code = await first.page.inputValue("#code");
     const second = await open(STRICT);
@@ -185,7 +192,7 @@ describe.each(NAMES)("the game in %s", (name) => {
     await wasm.page.keyboard.down("ArrowUp");
     await wasm.page.waitForTimeout(500);
     await wasm.page.keyboard.up("ArrowUp");
-    await wasm.page.keyboard.press("KeyX");
+    await giveUp(wasm.page);
     await wasm.page.waitForSelector("#code:not([hidden])");
     const code = await wasm.page.inputValue("#code");
     const port = await open(STRICT, `/index.html?engine=ts#r=${code}`);
@@ -200,7 +207,7 @@ describe.each(NAMES)("the game in %s", (name) => {
     await page.keyboard.down("ArrowUp");
     await page.waitForTimeout(400);
     await page.keyboard.up("ArrowUp");
-    await page.keyboard.press("KeyX");
+    await giveUp(page);
     await page.waitForSelector("#code:not([hidden])");
     const code = await page.inputValue("#code");
     await page.locator("summary", { hasText: "Verify" }).click();
@@ -213,7 +220,7 @@ describe.each(NAMES)("the game in %s", (name) => {
     const first = await open(STRICT);
     await first.page.click("#run");
     await first.page.waitForFunction(() => document.body.classList.contains("playing"));
-    await first.page.keyboard.press("KeyX");
+    await giveUp(first.page);
     await first.page.waitForSelector("#code:not([hidden])");
     const code = await first.page.inputValue("#code");
     const second = await open(STRICT, `/index.html#r=${code}`);

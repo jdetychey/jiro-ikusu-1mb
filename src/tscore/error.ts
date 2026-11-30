@@ -35,6 +35,12 @@ export const ErrorCode = {
   BossSpawn: 37,
   MinionSpawnRail: 38,
   PlayerStartRail: 39,
+  SecondBossSize: 40,
+  SecondSpawnOrder: 41,
+  SecondSpawnBounds: 42,
+  SecondBossPeriod: 43,
+  SecondBossSpawn: 44,
+  BossSpawnsOverlap: 45,
 } as const;
 
 /** A rejection by a rule, carrying its code; thrown where the Rust core returns `Err`. */

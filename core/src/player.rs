@@ -1,8 +1,8 @@
-//! The player (README §4.5): direction, rail movement, cuts, the fast cut and the slow shield,
-//! at step 3 of the tick (R4.4-8).
+//! The player (README §4.5): direction, rail movement, cuts and the fast cut, at step 3 of the
+//! tick (R4.4-8).
 
-use crate::boss::Boss;
-use crate::capture::capture;
+use crate::boss::Bosses;
+use crate::capture::{Capture, capture};
 use crate::consts::{CAPTURE_STACK, PLAYER_START};
 use crate::grid::Grid;
 use crate::types::{Cell, CellIndex, Dir, InputMask, Pos};
@@ -14,13 +14,10 @@ pub struct Player {
     /// The cell the last cut left from; it keeps its value between cuts (R4.3-5).
     pub cut_start: Pos,
     pub lives: u8,
-    pub shield: u8,
     /// Protected ticks left (R4.3-5); the hits of step 6 set and count it down.
     pub invulnerable: u8,
     /// The direction resolved at the last step 3 (R4.5-1, PIN-05).
     pub direction: Option<Dir>,
-    /// The tick on which B last went from released to held, 0 before any press (R4.3-5).
-    pub press_tick: u16,
 }
 
 /// What step 3 did, for the steps after it.
@@ -30,10 +27,10 @@ pub struct Moves {
     pub from: Pos,
     /// P1 … Pn, the cells actually entered, n = 0, 1 or 2 (PIN-15).
     pub entered: [Option<Pos>; 2],
-    /// The player tried to step onto the boss's body (R4.9-3).
+    /// The player tried to step onto a boss's body (R4.9-3).
     pub hit: bool,
-    /// The capture size, if a cut closed this tick (R4.5-5).
-    pub captured: Option<u16>,
+    /// The capture, if a cut closed this tick (R4.5-5).
+    pub captured: Option<Capture>,
 }
 
 /// The outcome of one sub-step.
@@ -42,8 +39,8 @@ enum SubStep {
     Cut(Pos),
     /// The player entered a cell, and the tick's movement ends.
     Entered(Pos),
-    /// The cut closed onto this cell, with this capture size.
-    Closed(Pos, u16),
+    /// The cut closed onto this cell, with this capture.
+    Closed(Pos, Capture),
     Hit,
     Ignored,
 }
@@ -56,18 +53,8 @@ impl Player {
             cutting: false,
             cut_start: PLAYER_START,
             lives,
-            shield: 1,
             invulnerable: 0,
             direction: None,
-            press_tick: 0,
-        }
-    }
-
-    /// Step 1's part for the player: B going from released to held sets `press_tick`
-    /// (R4.3-5, PIN-03).
-    pub fn input(&mut self, previous: InputMask, current: InputMask, tick: u16) {
-        if current.contains(InputMask::B) && !previous.contains(InputMask::B) {
-            self.press_tick = tick;
         }
     }
 
@@ -77,9 +64,8 @@ impl Player {
     pub fn step(
         &mut self,
         grid: &mut Grid,
-        boss: &Boss,
+        bosses: &Bosses,
         mask: InputMask,
-        tick: u16,
         stack: &mut [u16; CAPTURE_STACK],
     ) -> Option<Moves> {
         self.direction = self.resolve_direction(mask);
@@ -92,20 +78,16 @@ impl Player {
         let Some(direction) = self.direction else {
             return Some(moves);
         };
-        for entered in moves
-            .entered
-            .iter_mut()
-            .take(self.sub_steps(mask, tick).into())
-        {
-            match self.sub_step(grid, boss, direction, stack)? {
+        for entered in moves.entered.iter_mut().take(self.sub_steps().into()) {
+            match self.sub_step(grid, bosses, direction, stack)? {
                 SubStep::Cut(pos) => *entered = Some(pos),
                 SubStep::Entered(pos) => {
                     *entered = Some(pos);
                     break;
                 }
-                SubStep::Closed(pos, size) => {
+                SubStep::Closed(pos, done) => {
                     *entered = Some(pos);
-                    moves.captured = Some(size);
+                    moves.captured = Some(done);
                     break;
                 }
                 SubStep::Hit => {
@@ -119,7 +101,7 @@ impl Player {
     }
 
     /// Erases the trail, and a player still cutting returns to the cut start and stops cutting:
-    /// a commit (R4.4-7) and a lost life (R4.9-17) both discard the unfinished cut this way.
+    /// a lost life (R4.9-17) discards the unfinished cut this way.
     pub fn abandon_cut(&mut self, grid: &mut Grid) {
         grid.replace(Cell::Trail, Cell::Empty);
         if self.cutting {
@@ -140,24 +122,15 @@ impl Player {
             })
     }
 
-    /// B held: one sub-step on the ticks where (tick − press_tick) % 2 == 0, else none, and B
-    /// wins over A [R4.5-7]. Otherwise two when cutting at the start of the tick with A held
-    /// [R4.5-6], else one.
-    fn sub_steps(&self, mask: InputMask, tick: u16) -> u8 {
-        if mask.contains(InputMask::B) {
-            // press_tick ≤ tick, and 2^16 is even, so the wrapping difference has the right parity.
-            u8::from(tick.wrapping_sub(self.press_tick).is_multiple_of(2))
-        } else if self.cutting && mask.contains(InputMask::A) {
-            2
-        } else {
-            1
-        }
+    /// Two when cutting at the start of the tick, else one [R4.5-6].
+    fn sub_steps(&self) -> u8 {
+        if self.cutting { 2 } else { 1 }
     }
 
     fn sub_step(
         &mut self,
         grid: &mut Grid,
-        boss: &Boss,
+        bosses: &Bosses,
         direction: Dir,
         stack: &mut [u16; CAPTURE_STACK],
     ) -> Option<SubStep> {
@@ -165,7 +138,7 @@ impl Player {
         let Some(target) = self.pos.offset(dx, dy) else {
             return Some(SubStep::Ignored);
         };
-        if boss.body().any(|cell| cell == target) {
+        if bosses.covers(target) {
             return Some(SubStep::Hit);
         }
         let Some(index) = CellIndex::new(target) else {
@@ -181,8 +154,7 @@ impl Player {
             (true, Cell::Claimed) => {
                 self.pos = target;
                 self.cutting = false;
-                let body = boss.body().filter_map(CellIndex::new);
-                SubStep::Closed(target, capture(grid, body, stack)?)
+                SubStep::Closed(target, capture(grid, bosses, stack)?)
             }
             (false, Cell::Empty) => {
                 grid.set(index, Cell::Trail);
@@ -208,6 +180,7 @@ mod tests {
     use std::vec::Vec;
 
     use super::*;
+    use crate::boss::Boss;
     use crate::level::{Level, Rect};
 
     fn level(obstacles: &[(u8, u8)]) -> Level {
@@ -228,6 +201,7 @@ mod tests {
             time_limit: 2_700,
             lives: 3,
             target_bp: 7_500,
+            second_boss: None,
         };
         for &(x, y) in obstacles {
             let cell = usize::from(y) * 60 + usize::from(x);
@@ -240,14 +214,17 @@ mod tests {
         Grid::level_start(&level(obstacles))
     }
 
-    fn boss_at(x: u8, y: u8) -> Boss {
-        Boss {
-            pos: Pos { x, y },
-            size: 5,
-            vx: 1,
-            vy: 1,
-            period: 2,
-            deflection_key: 0,
+    fn boss_at(x: u8, y: u8) -> Bosses {
+        Bosses {
+            first: Boss {
+                pos: Pos { x, y },
+                size: 5,
+                vx: 1,
+                vy: 1,
+                period: 2,
+                deflection_key: 0,
+            },
+            second: None,
         }
     }
 
@@ -266,9 +243,9 @@ mod tests {
         InputMask::new(masks.iter().fold(0, |bits, mask| bits | mask.bits())).unwrap()
     }
 
-    fn step(player: &mut Player, grid: &mut Grid, mask: InputMask, tick: u16) -> Moves {
+    fn step(player: &mut Player, grid: &mut Grid, mask: InputMask) -> Moves {
         player
-            .step(grid, &boss_at(40, 40), mask, tick, &mut [0; CAPTURE_STACK])
+            .step(grid, &boss_at(40, 40), mask, &mut [0; CAPTURE_STACK])
             .unwrap()
     }
 
@@ -286,12 +263,10 @@ mod tests {
                 player.cutting,
                 player.cut_start,
                 player.lives,
-                player.shield,
                 player.invulnerable,
-                player.direction,
-                player.press_tick
+                player.direction
             ),
-            (at(30, 59), false, at(30, 59), 4, 1, 0, None, 0)
+            (at(30, 59), false, at(30, 59), 4, 0, None)
         );
     }
 
@@ -307,7 +282,6 @@ mod tests {
             &mut player,
             &mut grid,
             held(&[InputMask::UP, InputMask::LEFT]),
-            0,
         );
         assert_eq!(
             (player.direction, player.pos),
@@ -334,7 +308,7 @@ mod tests {
         for (mask, expected) in cases {
             let mut grid = grid(&[]);
             let mut player = Player::start(3);
-            step(&mut player, &mut grid, mask, 0);
+            step(&mut player, &mut grid, mask);
             assert_eq!(player.direction, Some(expected), "{mask:?}");
         }
     }
@@ -347,7 +321,7 @@ mod tests {
             direction: Some(Dir::Left),
             ..Player::start(3)
         };
-        let moves = step(&mut player, &mut grid, InputMask::NONE, 0);
+        let moves = step(&mut player, &mut grid, InputMask::NONE);
         assert_eq!(
             (player.direction, player.pos, moves.entered),
             (None, at(30, 59), [None, None])
@@ -359,7 +333,7 @@ mod tests {
     fn player_keeps_the_resolved_direction_when_the_move_does_not_happen() {
         let mut grid = grid(&[]);
         let mut player = Player::start(3);
-        let moves = step(&mut player, &mut grid, InputMask::DOWN, 0);
+        let moves = step(&mut player, &mut grid, InputMask::DOWN);
         assert_eq!(
             (player.direction, player.pos, moves.hit),
             (Some(Dir::Down), at(30, 59), false)
@@ -371,7 +345,7 @@ mod tests {
     fn player_moves_from_rail_cell_to_rail_cell() {
         let mut grid = grid(&[]);
         let mut player = Player::start(3);
-        step(&mut player, &mut grid, InputMask::RIGHT, 0);
+        step(&mut player, &mut grid, InputMask::RIGHT);
         assert_eq!(player.pos, at(31, 59));
     }
 
@@ -383,7 +357,7 @@ mod tests {
             .collect();
         let mut grid = grid(&block);
         let mut player = player_at(10, 0);
-        let moves = step(&mut player, &mut grid, InputMask::RIGHT, 0);
+        let moves = step(&mut player, &mut grid, InputMask::RIGHT);
         assert_eq!((player.pos, moves.hit), (at(10, 0), false));
     }
 
@@ -396,7 +370,7 @@ mod tests {
             invulnerable: 12,
             ..player_at(31, 59)
         };
-        step(&mut player, &mut grid, InputMask::UP, 0);
+        step(&mut player, &mut grid, InputMask::UP);
         assert_eq!(
             (
                 player.pos,
@@ -431,15 +405,15 @@ mod tests {
         ]);
         let mut grid = grid(&obstacles);
         let mut player = player_at(10, 3);
-        for _ in 0..4 {
-            step(&mut player, &mut grid, InputMask::RIGHT, 0);
+        for _ in 0..3 {
+            step(&mut player, &mut grid, InputMask::RIGHT);
         }
         let state =
             |player: &Player, grid: &Grid| (player.pos, player.cutting, grid.is_rail(player.pos));
         let stranded = state(&player, &grid);
-        step(&mut player, &mut grid, InputMask::DOWN, 1);
+        step(&mut player, &mut grid, InputMask::DOWN);
         let between = state(&player, &grid);
-        step(&mut player, &mut grid, InputMask::DOWN, 2);
+        step(&mut player, &mut grid, InputMask::DOWN);
         assert_eq!(
             [stranded, between, state(&player, &grid)],
             [
@@ -455,12 +429,12 @@ mod tests {
     fn player_cannot_step_onto_its_own_trail() {
         let mut grid = grid(&[]);
         let mut player = Player::start(3);
-        step(&mut player, &mut grid, InputMask::UP, 0);
-        step(&mut player, &mut grid, InputMask::UP, 1);
-        let moves = step(&mut player, &mut grid, InputMask::DOWN, 2);
+        step(&mut player, &mut grid, InputMask::UP);
+        step(&mut player, &mut grid, InputMask::UP);
+        let moves = step(&mut player, &mut grid, InputMask::DOWN);
         assert_eq!(
             (player.pos, moves.hit, moves.entered),
-            (at(30, 57), false, [None, None])
+            (at(30, 56), false, [None, None])
         );
     }
 
@@ -475,7 +449,7 @@ mod tests {
         };
         let boss = boss_at(28, 50);
         let moves = player
-            .step(&mut grid, &boss, InputMask::UP, 0, &mut [0; CAPTURE_STACK])
+            .step(&mut grid, &boss, InputMask::UP, &mut [0; CAPTURE_STACK])
             .unwrap();
         assert_eq!(
             (moves.hit, player.pos, moves.entered, player.direction),
@@ -488,12 +462,11 @@ mod tests {
     fn player_closing_a_cut_captures() {
         let mut grid = grid(&[]);
         let mut player = player_at(2, 59);
-        step(&mut player, &mut grid, InputMask::UP, 0);
-        step(&mut player, &mut grid, InputMask::LEFT, 1);
-        let moves = step(&mut player, &mut grid, InputMask::LEFT, 2);
+        step(&mut player, &mut grid, InputMask::UP);
+        let moves = step(&mut player, &mut grid, InputMask::LEFT);
         assert_eq!(
             (
-                moves.captured,
+                moves.captured.map(|done| done.size),
                 player.pos,
                 player.cutting,
                 cell(&grid, 1, 58),
@@ -508,13 +481,8 @@ mod tests {
     fn player_fast_cut_takes_two_sub_steps() {
         let mut grid = grid(&[]);
         let mut player = Player::start(3);
-        step(&mut player, &mut grid, InputMask::UP, 0);
-        let moves = step(
-            &mut player,
-            &mut grid,
-            held(&[InputMask::UP, InputMask::A]),
-            1,
-        );
+        step(&mut player, &mut grid, InputMask::UP);
+        let moves = step(&mut player, &mut grid, InputMask::UP);
         assert_eq!(
             (
                 moves.from,
@@ -536,42 +504,53 @@ mod tests {
     fn player_fast_cut_starts_only_when_already_cutting() {
         let mut grid = grid(&[]);
         let mut player = Player::start(3);
-        let moves = step(
-            &mut player,
-            &mut grid,
-            held(&[InputMask::UP, InputMask::A]),
-            0,
-        );
+        let moves = step(&mut player, &mut grid, InputMask::UP);
         assert_eq!(moves.entered, [Some(at(30, 58)), None]);
     }
 
-    /// [PIN-04]: a fast cut that closes on its first sub-step, onto the obstacle (30, 50), stops
-    /// there, although a second sub-step could enter the open cell (30, 49) beyond it.
+    /// [R4.5-6]: the fast cut needs no key, and the bits of A and B, unused since rules
+    /// version 3, and of X, unused since rules version 6, change nothing.
+    #[test]
+    fn player_fast_cut_ignores_bits_4_to_6() {
+        for ignored in [
+            InputMask::IGNORED_A,
+            InputMask::IGNORED_B,
+            InputMask::IGNORED_X,
+        ] {
+            let mut grid = grid(&[]);
+            let mut player = Player::start(3);
+            step(&mut player, &mut grid, InputMask::UP);
+            let moves = step(&mut player, &mut grid, held(&[InputMask::UP, ignored]));
+            assert_eq!(
+                moves.entered,
+                [Some(at(30, 57)), Some(at(30, 56))],
+                "{ignored:?}"
+            );
+        }
+    }
+
+    /// [PIN-04]: a fast cut that closes on its first sub-step, onto the obstacle (30, 51), stops
+    /// there, although a second sub-step could enter the open cell (30, 50) beyond it.
     #[test]
     fn player_fast_cut_closing_on_its_first_sub_step_stops() {
-        let mut grid = grid(&[(30, 50)]);
+        let mut grid = grid(&[(30, 51)]);
         let mut player = Player::start(3);
-        for tick in 0..8 {
-            step(&mut player, &mut grid, InputMask::UP, tick);
+        for _ in 0..4 {
+            step(&mut player, &mut grid, InputMask::UP);
         }
-        let moves = step(
-            &mut player,
-            &mut grid,
-            held(&[InputMask::UP, InputMask::A]),
-            8,
-        );
+        let moves = step(&mut player, &mut grid, InputMask::UP);
         assert_eq!(
             (
                 moves.entered,
                 moves.captured.is_some(),
                 player.pos,
                 player.cutting,
-                cell(&grid, 30, 49)
+                cell(&grid, 30, 50)
             ),
             (
-                [Some(at(30, 50)), None],
+                [Some(at(30, 51)), None],
                 true,
-                at(30, 50),
+                at(30, 51),
                 false,
                 Cell::Empty
             )
@@ -583,15 +562,10 @@ mod tests {
     fn player_fast_cut_blocked_by_its_trail_stops() {
         let mut grid = grid(&[]);
         let mut player = Player::start(3);
-        step(&mut player, &mut grid, InputMask::UP, 0);
-        step(&mut player, &mut grid, InputMask::UP, 1);
-        let moves = step(
-            &mut player,
-            &mut grid,
-            held(&[InputMask::DOWN, InputMask::A]),
-            2,
-        );
-        assert_eq!((moves.entered, player.pos), ([None, None], at(30, 57)));
+        step(&mut player, &mut grid, InputMask::UP);
+        step(&mut player, &mut grid, InputMask::UP);
+        let moves = step(&mut player, &mut grid, InputMask::DOWN);
+        assert_eq!((moves.entered, player.pos), ([None, None], at(30, 56)));
     }
 
     /// [PIN-04]: a first sub-step onto the boss's body ends the tick.
@@ -607,67 +581,11 @@ mod tests {
             .step(
                 &mut grid,
                 &boss_at(28, 50),
-                held(&[InputMask::UP, InputMask::A]),
-                0,
+                InputMask::UP,
                 &mut [0; CAPTURE_STACK],
             )
             .unwrap();
         assert_eq!((moves.hit, moves.entered), (true, [None, None]));
-    }
-
-    /// [R4.5-7]
-    #[test]
-    fn player_with_the_shield_moves_every_second_tick_from_the_press() {
-        let mut grid = grid(&[]);
-        let mut player = Player {
-            press_tick: 3,
-            ..Player::start(3)
-        };
-        let moved: Vec<bool> = (3..7)
-            .map(|tick| {
-                let before = player.pos;
-                step(
-                    &mut player,
-                    &mut grid,
-                    held(&[InputMask::RIGHT, InputMask::B]),
-                    tick,
-                );
-                player.pos != before
-            })
-            .collect();
-        assert_eq!(moved, [true, false, true, false]);
-    }
-
-    /// [R4.5-7]: with A and B held, B wins.
-    #[test]
-    fn player_with_a_and_b_held_takes_one_sub_step() {
-        let mut grid = grid(&[]);
-        let mut player = Player::start(3);
-        step(&mut player, &mut grid, InputMask::UP, 0);
-        let shield_and_fast = held(&[InputMask::UP, InputMask::A, InputMask::B]);
-        player.input(InputMask::UP, shield_and_fast, 1);
-        let moves = step(&mut player, &mut grid, shield_and_fast, 1);
-        assert_eq!(moves.entered, [Some(at(30, 57)), None]);
-    }
-
-    /// [PIN-03]
-    #[test]
-    fn player_press_tick_is_0_when_b_is_held_at_tick_0() {
-        let mut player = Player {
-            press_tick: 9,
-            ..Player::start(3)
-        };
-        player.input(InputMask::NONE, InputMask::B, 0);
-        assert_eq!(player.press_tick, 0);
-    }
-
-    /// R4.3-5: only B going from released to held sets `press_tick`.
-    #[test]
-    fn player_press_tick_follows_new_presses_of_b_only() {
-        let mut player = Player::start(3);
-        player.input(InputMask::NONE, InputMask::B, 7);
-        player.input(InputMask::B, held(&[InputMask::B, InputMask::UP]), 9);
-        assert_eq!(player.press_tick, 7);
     }
 
     /// [R4.5-8]
@@ -675,8 +593,8 @@ mod tests {
     fn player_may_stop_mid_cut() {
         let mut grid = grid(&[]);
         let mut player = Player::start(3);
-        step(&mut player, &mut grid, InputMask::UP, 0);
-        step(&mut player, &mut grid, InputMask::NONE, 1);
+        step(&mut player, &mut grid, InputMask::UP);
+        step(&mut player, &mut grid, InputMask::NONE);
         assert_eq!(
             (player.pos, player.cutting, cell(&grid, 30, 58)),
             (at(30, 58), true, Cell::Trail)

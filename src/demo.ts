@@ -3,18 +3,18 @@
 
 import { CONTROL_BITS, type InputSource } from "./input";
 
-const { up, down, left, right, a } = CONTROL_BITS;
+const { up, down, left, right } = CONTROL_BITS;
 
 /** [controls held, ticks held]: two big cuts out of the bottom edge, one each side of the start. */
 export const DEMO_STEPS: readonly [mask: number, ticks: number][] = [
   [0, 6],
-  [up | a, 15],
-  [left | a, 14],
-  [down | a, 15],
+  [up, 15],
+  [left, 14],
+  [down, 15],
   [right, 30],
-  [up | a, 15],
-  [right | a, 12],
-  [down | a, 15],
+  [up, 15],
+  [right, 12],
+  [down, 15],
   [0, 40],
 ];
 

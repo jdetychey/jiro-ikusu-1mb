@@ -16,7 +16,7 @@ export interface Engine {
   journalHash(journal: Uint8Array): Uint8Array<ArrayBuffer>;
   /** The run commitment of six journals in levelIndex order (README §6.4). */
   runCommitment(journals: readonly Uint8Array[]): Uint8Array<ArrayBuffer>;
-  /** The editor's model of level bytes, or the code of the first rule they break (20 to 34). */
+  /** The editor's model of level bytes, or the code of the first rule they break (20 to 34, 40 to 43). */
   decodeLevel(bytes: Uint8Array): Level | { code: number };
   /** The level bytes of the editor's model, valid or not. */
   encodeLevel(level: Level): Uint8Array<ArrayBuffer>;

@@ -78,6 +78,6 @@ describe("rules", () => {
   });
 
   it("clears a level only when the target was reached without dying", () => {
-    expect([isCleared("Cleared", 8000, 7500), isCleared("Committed", 7000, 7500), isCleared("Out of lives", 9000, 7500)]).toEqual([true, false, false]);
+    expect([isCleared("Cleared", 8000, 7500), isCleared("Time limit", 7000, 7500), isCleared("Out of lives", 9000, 7500)]).toEqual([true, false, false]);
   });
 });

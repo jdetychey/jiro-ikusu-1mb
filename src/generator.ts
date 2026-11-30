@@ -3,10 +3,11 @@
 // own validity rules, so a bad draw is replaced by the next one.
 
 import type { Engine } from "./engine-api";
-import { FIELD_CELLS, type Level, LEVEL_LEN, numberSpawns, setObstacle } from "./level";
+import { FIELD_CELLS, type Level, noSecondBoss, numberSpawns, setObstacle } from "./level";
 import { between, hashText, mulberry32, type Random } from "./rng";
 
 const MAX_ATTEMPTS = 200;
+const LEVEL_V1_LEN = 472;
 const PLAYER_X = 30;
 const MIN_MINION_DISTANCE = 12;
 const WALL_PLACEMENT_TRIES = 20;
@@ -154,6 +155,7 @@ export function drawLevel(depth: number, random: Random): Level {
     timeLimit: knobs.timeLimit,
     lives: knobs.lives,
     targetBp: knobs.targetBp,
+    secondBoss: noSecondBoss(),
   };
   const avoid = { x0: spawn.x0, y0: spawn.y0, x1: spawn.x1 + bossSize, y1: spawn.y1 + bossSize };
   const layout = layoutAt(depth, random);
@@ -178,7 +180,7 @@ export function generateLevel(core: Engine, seed: string, depth: number): Uint8A
     const level = drawLevel(depth, random);
     if (numberSpawns(level) !== undefined) continue;
     const bytes = core.encodeLevel(level);
-    if (bytes.length === LEVEL_LEN && core.validateLevel(bytes) === 0) return bytes;
+    if (bytes.length === LEVEL_V1_LEN && core.validateLevel(bytes) === 0) return bytes;
   }
   throw new Error(`no valid level for ${seed} at depth ${depth} in ${MAX_ATTEMPTS} draws`);
 }

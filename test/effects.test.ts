@@ -56,9 +56,8 @@ describe("entityRects", () => {
   const snapshot = (invulnerable: number): Snapshot => ({
     player: { x: 5, y: 5, cutting: false },
     lives: 3,
-    shield: 1,
     invulnerable,
-    boss: { x: 20, y: 20, size: 5 },
+    bosses: [{ x: 20, y: 20, size: 5 }],
     minions: [{ state: "live", x: 0, y: 7, heading: 1 }],
     claimBp: 0,
     targetBp: 7500,
