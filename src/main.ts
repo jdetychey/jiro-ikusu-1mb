@@ -11,7 +11,7 @@ import type { Engine } from "./engine-api";
 import { curatedLevels } from "./engine";
 import { generateLevel, knobsAt } from "./generator";
 import { hintFor, NO_PROGRESS, type Progress, progressAt } from "./hints";
-import { combined, CONTROLS, defaultBindings, HeldKeys, keyboardLayout, loadBindings } from "./input";
+import { combined, CONTROLS, HeldKeys, loadBindings } from "./input";
 import { rank } from "./leaderboard";
 import { createLoop, type Loop } from "./loop";
 import { element, fitField, messageOf, percent, showHud } from "./page";
@@ -60,7 +60,7 @@ async function main(): Promise<void> {
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const renderer = new Renderer(canvas);
   const effects = new Effects(Math.random, reducedMotion);
-  const bindings = loadBindings(storage, defaultBindings(await keyboardLayout()));
+  const bindings = loadBindings(storage);
   const keys = new HeldKeys(bindings);
   const controls = combined(keys, mountTouchControls());
   const sound = new Sound(load(storage, MUTE_KEY, isBoolean, () => false));
@@ -159,7 +159,7 @@ async function main(): Promise<void> {
     const knobs = next.kind === "run" ? knobsAt(next.depth) : undefined;
     element("card-title").textContent = next.kind === "run" ? `Level ${next.depth + 1}` : next.name;
     element("card-detail").textContent =
-      knobs === undefined ? "Claim the target, then bank it." : `Claim ${knobs.targetBp / 100} % · ${knobs.lives} lives${knobs.minionCount > 0 ? ` · ${knobs.minionCount} minions` : ""}`;
+      knobs === undefined ? "Claim the target to clear the level." : `Claim ${knobs.targetBp / 100} % · ${knobs.lives} lives${knobs.minionCount > 0 ? ` · ${knobs.minionCount} minions` : ""}`;
     show("card", true);
     renderer.show([]);
     interrupted = () => begin(next);
@@ -306,14 +306,14 @@ async function main(): Promise<void> {
     show("code", false);
     element("end-title").textContent = cleared ? "Cleared" : end;
     element("end-detail").textContent = `Claim ${percent(claimBp)} of ${percent(targetBp)}.`;
-    if (play?.kind === "run") finishRunLevel(play, journal, cleared, end);
+    if (play?.kind === "run") finishRunLevel(play, journal, cleared);
     announce(`${element("end-title").textContent}. ${element("end-detail").textContent}`);
     show("end", true);
     element(cleared ? "next" : "again").focus({ preventScroll: true });
     schedule();
   }
 
-  function finishRunLevel(run: Extract<Play, { kind: "run" }>, journal: Uint8Array, cleared: boolean, end: EndReason): void {
+  function finishRunLevel(run: Extract<Play, { kind: "run" }>, journal: Uint8Array, cleared: boolean): void {
     run.journals.push(journal);
     const replayed = core.replay(generateLevel(core, run.seed, run.depth), journal, weightBp(run.depth));
     if ("code" in replayed) throw new Error(`the core rejects this Run's journal (code ${replayed.code})`);
@@ -325,6 +325,11 @@ async function main(): Promise<void> {
       show("next", true);
       return;
     }
+    endRun(run, `Run over: ${run.depth} ${run.depth === 1 ? "level" : "levels"}`);
+  }
+
+  /** Ends the Run: its stats, its best code for the ghost, and its code to share. */
+  function endRun(run: Extract<Play, { kind: "run" }>, title: string): void {
     const result = { seed: run.seed, levelsCleared: run.depth, score: run.score };
     stats = withRun(stats, run.seed, { score: run.score, levelsCleared: run.depth });
     saveStats(storage, stats);
@@ -335,7 +340,23 @@ async function main(): Promise<void> {
     code.value = lastCode;
     for (const id of ["code", "watch-run", "copy-result", "copy-link", "copy-code"]) show(id, true);
     element("copy-result").dataset.text = shareText(result);
-    element("end-title").textContent = end === "Committed" ? `Banked: ${run.depth} levels` : `Run over: ${run.depth} levels`;
+    element("end-title").textContent = title;
+  }
+
+  /** Leaves the level in play: a Run ends with the levels it has cleared, Training goes to the menu. */
+  function giveUp(): void {
+    const abandoned = play;
+    if (abandoned?.kind !== "run") {
+      showMenu();
+      return;
+    }
+    stopEverything();
+    setMode("ended");
+    for (const id of ["pause", "hint", "next"]) show(id, false);
+    element("end-detail").textContent = `You gave up on level ${abandoned.depth + 1}. Run score ${abandoned.score.toLocaleString("en-US")}.`;
+    endRun(abandoned, `Run over: ${abandoned.depth} ${abandoned.depth === 1 ? "level" : "levels"}`);
+    show("end", true);
+    element("again").focus({ preventScroll: true });
   }
 
   /** Plays the levels of a verified Run code, one after another, at `speed` times real time. */
@@ -468,6 +489,10 @@ async function main(): Promise<void> {
     if (play?.kind === "run") begin({ ...play, depth: play.depth + 1 });
   });
   element("menu").addEventListener("click", showMenu);
+  element("give-up").addEventListener("click", (event) => {
+    event.stopPropagation();
+    giveUp();
+  });
   element("copy-code").addEventListener("click", (event) => void copy(lastCode, event.currentTarget as HTMLElement));
   element("copy-link").addEventListener("click", (event) => void copy(shareLink(location.href, lastCode), event.currentTarget as HTMLElement));
   element("copy-result").addEventListener("click", (event) => {
@@ -502,6 +527,7 @@ async function main(): Promise<void> {
   window.addEventListener("keydown", (event) => {
     sound.unlock();
     if (mode === "paused") {
+      if ((event.target as Element).closest("#give-up")) return;
       if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key !== "Tab") {
         event.preventDefault();
         resume();
@@ -526,7 +552,9 @@ async function main(): Promise<void> {
     if (document.hidden) pause();
     else if (mode === "menu") startDemo();
   });
-  element("pause").addEventListener("pointerdown", resume);
+  element("pause").addEventListener("pointerdown", (event) => {
+    if (!(event.target as Element).closest("button")) resume();
+  });
   canvas.addEventListener("pointerdown", () => sound.unlock());
 
   const fit = () => {

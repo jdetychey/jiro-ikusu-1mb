@@ -18,11 +18,10 @@ export function fitField(renderer: Renderer): boolean {
   return renderer.fit(Math.min(window.innerWidth - (compact ? 16 : 32), 960), window.innerHeight - chrome);
 }
 
-export function showHud({ claimBp, targetBp, lives, shield, ticksLeft }: Snapshot, score: number | undefined): void {
+export function showHud({ claimBp, targetBp, lives, ticksLeft }: Snapshot, score: number | undefined): void {
   element("hud-score").textContent = score === undefined ? "–" : String(score);
   element("hud-claim").textContent = `${percent(claimBp)} of ${percent(targetBp)}`;
   element("hud-lives").textContent = String(lives);
-  element("hud-shield").textContent = String(shield);
   element("hud-time").textContent = `${Math.ceil(ticksLeft / 15)} s`;
 }
 

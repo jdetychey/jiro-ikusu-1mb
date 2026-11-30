@@ -1,5 +1,5 @@
-// The touch controls (docs/PHONE.md §3): a floating stick for the directions, and the buttons A, B
-// and X, an input source the tick samples beside the keyboard. Touch produces controls, never
+// The touch controls (docs/PHONE.md §3): a floating stick for the directions, an input source the
+// tick samples beside the keyboard. Touch produces controls, never
 // keys, so a touch schedule journals as the same controls on keys do (A2).
 
 import { CONTROL_BITS, type InputSource } from "./input";
@@ -14,14 +14,12 @@ export interface TouchParams {
   follow: number;
   /** The width of the band centered on each diagonal. */
   band: number;
-  /** The samples a pointer must have been down on X through before X enters the mask. */
-  xHold: number;
 }
 
-/** docs/PHONE.md §3.4's defaults. xHold is provisional until M3.14's playtest (A7). */
-export const TOUCH_DEFAULTS: TouchParams = { deadZone: 12, follow: 48, band: 20, xHold: 4 };
+/** docs/PHONE.md §3.4's defaults. */
+export const TOUCH_DEFAULTS: TouchParams = { deadZone: 12, follow: 48, band: 20 };
 
-const { up: UP, down: DOWN, left: LEFT, right: RIGHT, x: X } = CONTROL_BITS;
+const { up: UP, down: DOWN, left: LEFT, right: RIGHT } = CONTROL_BITS;
 const DIRECTIONS = UP | DOWN | LEFT | RIGHT;
 /** The direction at each quarter turn counterclockwise from right. */
 const QUARTERS = [RIGHT, UP, LEFT, DOWN];
@@ -54,31 +52,19 @@ function followed(origin: Point, finger: Point, radius: number): Point {
   return { x: origin.x + (finger.x - origin.x) * pull, y: origin.y + (finger.y - origin.y) * pull };
 }
 
-const PADS = ["stick", "a", "b", "x"] as const;
-export type Pad = (typeof PADS)[number];
-type Button = Exclude<Pad, "stick">;
 /** A pad's box in client coordinates, as getBoundingClientRect gives it. */
 export type Box = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
-export type Boxes = Readonly<Record<Pad, Box>>;
 /** What the controls read of a PointerEvent. */
 type TouchPointer = Pick<PointerEvent, "pointerId" | "clientX" | "clientY">;
 
-function padAt({ x, y }: Point, boxes: Boxes): Pad | undefined {
-  return PADS.find((pad) => x >= boxes[pad].left && x < boxes[pad].right && y >= boxes[pad].top && y < boxes[pad].bottom);
+function inside({ x, y }: Point, box: Box): boolean {
+  return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
 }
 
-/** The button under `point`, if any: a pointer holds it. */
-function buttonAt(point: Point, boxes: Boxes): Button | undefined {
-  const pad = padAt(point, boxes);
-  return pad === "stick" ? undefined : pad;
-}
-
-/** The touch controls' pointers, sampled once per tick (docs/PHONE.md §3.4). A pointer that
- *  lands on the stick's pad steers, its origin where it landed; any other holds the button under
- *  it, and may slide from one to another. */
+/** The touch controls' pointers, sampled once per tick (docs/PHONE.md §3.4). The first pointer
+ *  that lands on the stick's pad steers, its origin where it landed; any other holds nothing. */
 export class TouchControls implements InputSource {
   private stick: { pointerId: number; origin: Point; at: Point } | undefined;
-  private readonly buttons = new Map<number, Button | undefined>();
   /** The direction of the previous sample, as R4.5-1 resolves it, for the diagonal bands. */
   private previous = 0;
   /** The controls held after the last event, and those pressed since the last sample: as for
@@ -86,39 +72,31 @@ export class TouchControls implements InputSource {
    *  sent last before it stopped sending any, if it began sending them since the last sample. */
   private heldBefore = 0;
   private tapped = 0;
-  /** The samples taken while a pointer was down on X, since it went down. */
-  private xSamples = 0;
 
   constructor(
-    private readonly boxes: () => Boxes,
+    private readonly stickBox: () => Box,
     private readonly params: TouchParams = TOUCH_DEFAULTS,
     private readonly changed: () => void = () => undefined,
   ) {}
 
   down({ pointerId, clientX: x, clientY: y }: TouchPointer): void {
     const at = { x, y };
-    const boxes = this.boxes();
-    if (this.stick === undefined && padAt(at, boxes) === "stick") this.stick = { pointerId, origin: at, at };
-    else this.buttons.set(pointerId, buttonAt(at, boxes));
+    if (this.stick !== undefined || !inside(at, this.stickBox())) return;
+    this.stick = { pointerId, origin: at, at };
     this.update();
   }
 
   move({ pointerId, clientX: x, clientY: y }: TouchPointer): void {
+    if (this.stick?.pointerId !== pointerId) return;
     const at = { x, y };
-    if (this.stick?.pointerId === pointerId) {
-      this.stick = { pointerId, origin: followed(this.stick.origin, at, this.params.follow), at };
-    } else if (this.buttons.has(pointerId)) {
-      this.buttons.set(pointerId, buttonAt(at, this.boxes()));
-    } else {
-      return;
-    }
+    this.stick = { pointerId, origin: followed(this.stick.origin, at, this.params.follow), at };
     this.update();
   }
 
   /** The pointer is up, cancelled or lost: it holds nothing from the next sample on. */
   release(pointerId: number): void {
-    if (this.stick?.pointerId === pointerId) this.stick = undefined;
-    this.buttons.delete(pointerId);
+    if (this.stick?.pointerId !== pointerId) return;
+    this.stick = undefined;
     this.update();
   }
 
@@ -132,34 +110,23 @@ export class TouchControls implements InputSource {
   /** Releases every pointer, for example when the page is hidden. */
   clear(): void {
     this.stick = undefined;
-    this.buttons.clear();
     this.previous = 0;
     this.heldBefore = 0;
     this.tapped = 0;
-    this.xSamples = 0;
     this.changed();
   }
 
-  /** The controls held now: the stick's directions and the buttons under the pointers. */
+  /** The directions the stick holds now. */
   held(): number {
-    let mask = 0;
-    if (this.stick !== undefined) {
-      const dx = this.stick.at.x - this.stick.origin.x;
-      const dy = this.stick.at.y - this.stick.origin.y;
-      mask = stickBits((Math.atan2(-dy, dx) * 180) / Math.PI, Math.hypot(dx, dy), this.previous, this.params);
-    }
-    for (const button of this.buttons.values()) mask |= button === undefined ? 0 : CONTROL_BITS[button];
-    return mask;
+    if (this.stick === undefined) return 0;
+    const dx = this.stick.at.x - this.stick.origin.x;
+    const dy = this.stick.at.y - this.stick.origin.y;
+    return stickBits((Math.atan2(-dy, dx) * 180) / Math.PI, Math.hypot(dx, dy), this.previous, this.params);
   }
 
-  /** The tick's sample: the controls held now or pressed since the last sample, but X only once a
-   *  pointer has been down on it through xHold earlier samples. */
+  /** The tick's sample: the directions held now or flicked since the last sample. */
   sample(): number {
-    const held = this.held();
-    const pressed = held | this.tapped;
-    const x = (pressed & X) !== 0 && this.xSamples >= this.params.xHold ? X : 0;
-    this.xSamples = (held & X) !== 0 ? this.xSamples + 1 : 0;
-    const mask = (pressed & ~X) | x;
+    const mask = this.held() | this.tapped;
     const sent = mask & DIRECTIONS;
     this.previous = (sent & this.previous) !== 0 ? this.previous : sent & -sent;
     this.tapped = 0;
@@ -173,17 +140,11 @@ export class TouchControls implements InputSource {
     return this.stick;
   }
 
-  /** X's hold so far, in whole ticks, up to xHold + 1, the sample X enters the mask on. */
-  get xHeld(): number {
-    return Math.min(this.xSamples, this.params.xHold + 1);
-  }
-
   private update(): void {
     const held = this.held();
     this.tapped |= held & ~this.heldBefore;
     if ((held & DIRECTIONS) !== 0) this.tapped &= held | ~DIRECTIONS;
     this.heldBefore = held;
-    if ((held & X) === 0) this.xSamples = 0;
     this.changed();
   }
 }
@@ -216,21 +177,16 @@ function place(part: HTMLElement, at: Point | undefined, zone: Box): void {
   part.style.top = at === undefined ? "" : `${Math.round(at.y - zone.top)}px`;
 }
 
-/** The page's touch controls, `#touch`: its pads take their pointers, and show the stick where the
- *  thumb is, the buttons held, and X's hold. */
+/** The page's touch controls, `#touch`: the stick's pad takes its pointer, and shows the stick
+ *  where the thumb is. */
 export function mountTouchControls(params: TouchParams = TOUCH_DEFAULTS): TouchControls {
-  const pads: Record<Pad, HTMLElement> = { stick: element("stick"), a: element("pad-a"), b: element("pad-b"), x: element("pad-x") };
-  const [ring, knob, hold] = [element("stick-ring"), element("stick-knob"), element("x-hold")];
+  const stick = element("stick");
+  const [ring, knob] = [element("stick-ring"), element("stick-knob")];
   for (const [part, radius] of [[ring, params.follow], [knob, params.deadZone]] as const) part.style.width = part.style.height = `${2 * radius}px`;
-  const rect = (pad: Pad) => pads[pad].getBoundingClientRect();
-  const boxes = (): Boxes => ({ stick: rect("stick"), a: rect("a"), b: rect("b"), x: rect("x") });
-  const controls: TouchControls = new TouchControls(boxes, params, () => {
-    const zone = pads.stick.getBoundingClientRect();
+  const controls: TouchControls = new TouchControls(() => stick.getBoundingClientRect(), params, () => {
+    const zone = stick.getBoundingClientRect();
     place(ring, controls.stickAt?.origin, zone);
     place(knob, controls.stickAt?.at, zone);
-    const held = controls.held();
-    for (const button of ["a", "b", "x"] as const) pads[button].classList.toggle("pressed", (held & CONTROL_BITS[button]) !== 0);
-    hold.style.width = `${(100 * controls.xHeld) / (params.xHold + 1)}%`;
   });
   listenTouch(controls, element("touch"));
   return controls;

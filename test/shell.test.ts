@@ -7,9 +7,8 @@ import { bestDepth, streak, withRun } from "../src/stats";
 const snapshot = (over: Partial<Snapshot> & { x?: number; y?: number; cutting?: boolean }): Snapshot => ({
   player: { x: over.x ?? 30, y: over.y ?? 59, cutting: over.cutting ?? false },
   lives: 3,
-  shield: 1,
   invulnerable: 0,
-  boss: { x: 0, y: 0, size: 5 },
+  bosses: [{ x: 0, y: 0, size: 5 }],
   minions: [],
   claimBp: over.claimBp ?? 0,
   targetBp: 7500,

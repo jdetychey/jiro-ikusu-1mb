@@ -40,9 +40,9 @@ export function nonceFor(core: Engine, seed: string, depth: number): Uint8Array 
   return core.journalHash(new TextEncoder().encode(`${seed}/${depth}`));
 }
 
-/** A level is cleared when the target was reached and not by running out of lives or time. */
+/** A level is cleared when the target was reached; every other end of a level ends the Run. */
 export function isCleared(end: EndReason, claimBp: number, targetBp: number): boolean {
-  return (end === "Cleared" || end === "Committed") && claimBp >= targetBp;
+  return end === "Cleared" && claimBp >= targetBp;
 }
 
 export function encodeCode(seed: string, journals: readonly Uint8Array[]): string {
