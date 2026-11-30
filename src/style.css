@@ -235,7 +235,7 @@ canvas { display: block; background: var(--field); image-rendering: pixelated; s
 #field[data-end-reason="Out of lives"] ~ .end #end-title { text-shadow: 0 calc(1em / 12) 0 var(--danger); }
 
 /* The touch controls (docs/PHONE.md §3.4), on coarse pointers only, after the field until M3.14's
-   play view: the stick's pad, then X over A and B, mirrored for the left hand. A drag on them never
+   play view: the stick's pad, on the other side when mirrored for the left hand. A drag on it never
    scrolls or selects. */
 .touch, .touch-help { display: none; }
 @media (pointer: coarse) {
@@ -259,9 +259,6 @@ canvas { display: block; background: var(--field); image-rendering: pixelated; s
 .stick > div { position: absolute; top: 50%; left: 50%; box-sizing: border-box; transform: translate(-50%, -50%); }
 #stick-ring { border: 2px solid var(--claim); }
 #stick-knob { background: var(--player); }
-.touch.mirrored /* A and B are 72 px once the button zone, the bar less the stick's 144 px and a gap, is 152 px wide. */
-@media (width >= 336px) {
-  }
 
 /* page.ts's fitField shows the field at scale 1 below these sizes, too small to hold the end of a
    level, which then follows the field as a panel, aligned left as panels are. */
@@ -291,7 +288,10 @@ canvas { display: block; background: var(--field); image-rendering: pixelated; s
 @media (forced-colors: active) {
   .bar nav a[aria-current="page"] { padding-bottom: 0; border-bottom: var(--cell) solid; }
   button, a.button, ::file-selector-button { padding: 10px 14px; border: 2px solid; }
-  @media (prefers-reduced-motion: reduce) {
+  .stick { outline: 2px solid; outline-offset: -2px; }
+  #stick-knob { forced-color-adjust: none; background: CanvasText; }
+}
+@media (prefers-reduced-motion: reduce) {
   .end { animation: none; }
   button:active, a.button:active { transform: none; }
 }

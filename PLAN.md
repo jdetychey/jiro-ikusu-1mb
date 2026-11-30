@@ -46,16 +46,18 @@ core, shell, wasm and levels (`CORE_SOURCE.md`), and the client follows:
   abandoned counts for nothing.
 - Snapshots carry a list of bosses; the second boss of a twin-boss level is yellow, each boss has a
   dark core.
-- The balance report was measured again with the new bots (`reports/balance.md`).
+- The balance report was measured again with the new bots (`reports/balance.md`): the reference
+  mix is now `bold` alone, and the curve keeps its shape, from 100 % at level 1 to about 10 % by
+  level 45, so the generator's knobs did not change.
 - Not done: generated twin-boss levels. They need gate layouts that the reference bots cannot play,
   so their difficulty could not be measured. Training still plays the four curated ones.
 
 ## Milestones
 
 1. **Done:** repo, wasm core, build, size gate, generator, Run, codes.
-2. **Done, balance:** `scripts/balance.sh` plays the main repository's reference bots (bold and
-   committer) on generated levels and writes `reports/balance.md`. The clear rate falls smoothly
-   from 98 % at level 1 to about 8-15 % by level 45, with a rest level every fifth level (easier)
+2. **Done, balance:** `scripts/balance.sh` plays the main repository's reference bots (the reference mix, bold
+   alone) on generated levels and writes `reports/balance.md`. The clear rate falls smoothly
+   from 98-100 % at level 1 to about 8-15 % by level 45, with a rest level every fifth level (easier)
    and a boss level every tenth (a size-8 boss). Bots are weaker than people.
 3. **Done, shell:** pause when the page is hidden or loses focus (and P or Escape), a tick cap per
    frame, one animation-frame chain, keys prevented only while playing and only the bound ones,
@@ -77,11 +79,11 @@ core, shell, wasm and levels (`CORE_SOURCE.md`), and the client follows:
    Chromium and WebKit (`npm run e2e`), under a strict policy, a policy that allows only itself and a
    sandboxed frame.
 8. **Done, TypeScript core fallback:** `src/tscore/` is a pure-TypeScript port of the Rust core
-   (no BigInt; keccak on 32-bit halves), about 21 KB minified and about 2.7× slower than wasm per
-   tick, which is far inside the 15 Hz budget. `bootEngine` falls back to it when WebAssembly is
+   (no BigInt; keccak on 32-bit halves), about 30 KB minified and about 3.7× slower than wasm per
+   tick, which is far inside the 15 Hz budget. It follows rules version 6, twin bosses included. `bootEngine` falls back to it when WebAssembly is
    missing or refused, and `?engine=ts` forces it. `test/parity.test.ts` holds it to the wasm build
-   tick by tick (state hash, snapshot, grid, journal, replay traces, and the error codes of 1,500
-   mutated levels and 150 mutated journals), and the e2e tests verify a wasm Run code on the port.
+   tick by tick (state hash, snapshot, grid, journal, replay traces, twin-boss levels, and the error
+   codes of 1,000 mutated levels and 150 mutated journals), and the e2e tests verify a wasm Run code on the port.
 9. **Done, polish:** an attract mode (the first level plays itself from a short input script behind
    the title; a test holds the script to a good capture on both engines), a ghost of today's best
    Run on each level (a second engine replays its journal in step), and a looping synth music
