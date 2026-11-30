@@ -3,6 +3,7 @@
 
 import { MINION_SLOTS } from "../level";
 import type { Grid } from "./grid";
+import { W } from "./consts";
 import { type Level, minionsOf } from "./level";
 import { CLOCKWISE, COUNTERCLOCKWISE, Cell, DIRECTION_DX, DIRECTION_DY, Dir } from "./types";
 
@@ -40,6 +41,8 @@ export class MinionMove {
 export class Minions {
   readonly slots: (Minion | undefined)[] = Array.from({ length: MINION_SLOTS }, () => undefined);
   readonly moves = Array.from({ length: MINION_SLOTS }, () => new MinionMove());
+  /** The cells the respawns of the last step tested for the rail (R4.11-3). */
+  work = 0;
 
   /** The level's minions at their spawn cells, each facing N, then oriented (PIN-16). */
   constructor(
@@ -70,8 +73,9 @@ export class Minions {
   /** Step 5, in index order: a destroyed minion counts down and respawns, oriented and without
    *  moving, at zero; a live one takes one right-hand step on the ticks that are multiples of
    *  the period [R4.7-9, R4.7-10]. Fills `moves` with each present minion's cells for the hit
-   *  predicate. */
+   *  predicate, and `work` with the cells that respawns tested. */
   step(grid: Grid, tick: number): void {
+    this.work = 0;
     const movesNow = this.period !== 0 && tick % this.period === 0;
     this.slots.forEach((minion, slot) => {
       const move = this.moves[slot];
@@ -98,11 +102,17 @@ export class Minions {
   }
 
   /** The spawn cell if it is a rail cell, else the first rail cell in row-major order
-   *  [R4.7-7]; with none, the minion stays destroyed with a countdown of 0. */
+   *  [R4.7-7]; with none, the minion stays destroyed with a countdown of 0. Adds to `work` the
+   *  cells tested for the rail: the spawn cell, then each cell of the search up to the one taken
+   *  [R4.11-3]. */
   private respawn(grid: Grid, minion: Minion): void {
+    this.work += 1;
     let cell = grid.isRail(minion.spawnX, minion.spawnY) ? { x: minion.spawnX, y: minion.spawnY } : undefined;
-    for (let y = 0; cell === undefined && y < 60; y += 1) {
-      for (let x = 0; cell === undefined && x < 60; x += 1) if (grid.isRail(x, y)) cell = { x, y };
+    for (let y = 0; cell === undefined && y < W; y += 1) {
+      for (let x = 0; cell === undefined && x < W; x += 1) {
+        this.work += 1;
+        if (grid.isRail(x, y)) cell = { x, y };
+      }
     }
     if (cell === undefined) {
       minion.countdown = 0;

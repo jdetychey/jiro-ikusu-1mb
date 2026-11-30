@@ -4,7 +4,6 @@ import { INVULNERABLE_TICKS } from "./consts";
 import type { Grid } from "./grid";
 import type { Minions } from "./minion";
 import type { Moves, Player } from "./player";
-import { Mask } from "./types";
 
 /** Whether a minion meets the player at step 5: it ends on the player's last cell (share),
  *  swaps cells with it across one sub-step (swap), or ends on the cell a fast cut passed through
@@ -27,18 +26,15 @@ export function minionHits(moves: Moves, minions: Minions): boolean {
 }
 
 /** Step 6: resolves the tick's single hit flag, then counts the invulnerability down. An
- *  invulnerable player ignores the hit; otherwise B held with a charge left spends the charge;
- *  otherwise a life is lost, the cut is abandoned, and the player is invulnerable for the next
- *  30 ticks. Returns whether a life was lost [R4.9-13 to R4.9-17, PIN-02, R4.3-5]. */
-export function resolve(player: Player, grid: Grid, hit: boolean, mask: number): boolean {
+ *  invulnerable player ignores the hit; otherwise a life is lost, the cut is abandoned, and the
+ *  player is invulnerable for the next 30 ticks. Returns whether a life was lost [R4.9-13 to
+ *  R4.9-17, PIN-02, R4.3-5]. */
+export function resolve(player: Player, grid: Grid, hit: boolean): boolean {
   if (hit && player.invulnerable === 0) {
-    if (mask & Mask.B && player.shield > 0) player.shield -= 1;
-    else {
-      player.lives = Math.max(0, player.lives - 1);
-      player.abandonCut(grid);
-      player.invulnerable = INVULNERABLE_TICKS;
-      return true;
-    }
+    player.lives = Math.max(0, player.lives - 1);
+    player.abandonCut(grid);
+    player.invulnerable = INVULNERABLE_TICKS;
+    return true;
   }
   player.invulnerable = Math.max(0, player.invulnerable - 1);
   return false;
