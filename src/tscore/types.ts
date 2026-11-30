@@ -10,9 +10,10 @@ export const DIRECTION_DY = [-1, 1, 0, 0];
 export const CLOCKWISE = [Dir.Right, Dir.Left, Dir.Up, Dir.Down];
 export const COUNTERCLOCKWISE = [Dir.Left, Dir.Right, Dir.Down, Dir.Up];
 
-/** The input mask bits of README §6.1; bit 7 is reserved. */
-export const Mask = { A: 1 << 4, B: 1 << 5, X: 1 << 6, Reserved: 1 << 7 } as const;
+/** The input mask bit 7 is reserved (README §6.1); bits 4 to 6 are ignored by the rules. */
+export const Mask = { Reserved: 1 << 7 } as const;
 
-/** How a level ended (README §4.10), with the `endReason` codes of the Outcome (§7.3). */
-export const EndCode = { Committed: 1, Cleared: 2, OutOfLives: 3, TimeLimit: 4 } as const;
+/** How a level ended (README §4.10), with the `endReason` codes of the Outcome (§7.3); code 1,
+ *  Committed, ended a level on X until rules version 6. */
+export const EndCode = { Cleared: 2, OutOfLives: 3, TimeLimit: 4, WorkBudget: 5 } as const;
 export type EndCode = (typeof EndCode)[keyof typeof EndCode];
