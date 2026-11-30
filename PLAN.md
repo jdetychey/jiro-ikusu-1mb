@@ -31,6 +31,25 @@ Two modes: **Training** (16 curated levels) and the **daily Run**.
 - Run code: version, seed, journals. `verifyCode` regenerates the levels and has the core replay
   each journal, so a code is checked offline with no trust in the client.
 
+## Rules version 6 (2026-11-30)
+
+The main repository moved from rules version 2 to 6 while this edition was built: the fast cut is
+always on (no A), the shield is gone (no B), a work budget ends a level, twin-boss levels exist
+(level format v2, 478 bytes), and the commit is gone (no X). `scripts/sync-core.sh` copied the new
+core, shell, wasm and levels (`CORE_SOURCE.md`), and the client follows:
+
+- The only controls are the four directions (the arrow keys, or the touch stick). The A, B and X
+  keys, the touch pads, the shield in the HUD and its sound cue are removed.
+- A level ends only when it is cleared, at its time or work limit, or on the last life (which scores
+  zero). A Run still ends on the first level that is not cleared. Without a way to bank a level,
+  the paused screen can give a Run up: the levels already cleared make its code, and the level
+  abandoned counts for nothing.
+- Snapshots carry a list of bosses; the second boss of a twin-boss level is yellow, each boss has a
+  dark core.
+- The balance report was measured again with the new bots (`reports/balance.md`).
+- Not done: generated twin-boss levels. They need gate layouts that the reference bots cannot play,
+  so their difficulty could not be measured. Training still plays the four curated ones.
+
 ## Milestones
 
 1. **Done:** repo, wasm core, build, size gate, generator, Run, codes.

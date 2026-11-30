@@ -20,5 +20,18 @@ npm run pack    # pack/: index.html with everything inlined, and two zips for th
 npm run e2e     # plays the build in a browser under strict content policies
 ```
 
-Needs Rust (see `rust-toolchain.toml`) and Node 22. MIT licensed; the pixel font has its own
-licence in `public/`.
+Needs Rust (see `rust-toolchain.toml`) and Node 22.
+
+## Controls
+
+The arrow keys, or the touch stick on a phone: the four directions are the only controls. You
+move one cell a tick along the edge and two while you cut. A level ends when you claim its target,
+run out of lives, or reach its time or work limit; there is no key to bank a level, and losing the
+last life scores zero. P or Escape pauses, and a paused Run can be given up.
+
+## Licence
+
+MIT ([`LICENSE`](LICENSE)). Entering the contest accepts its terms of service, which license the
+game as MIT and let the organisers use it as they please. The pixel font in `public/` is the
+Fusion Pixel font under the SIL Open Font License 1.1, which stays with it
+([`public/LICENSE-fusion-pixel.txt`](public/LICENSE-fusion-pixel.txt)).
