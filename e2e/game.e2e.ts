@@ -58,6 +58,28 @@ describe.each(NAMES)("the game in %s", (name) => {
     expect(errors).toEqual([]);
   });
 
+  it("styles its buttons as cabinet buttons, in claim blue", async () => {
+    const { page } = await open(STRICT);
+    await page.waitForFunction(() => document.getElementById("engine")!.textContent !== "–");
+    expect(await page.evaluate(() => getComputedStyle(document.getElementById("run")!).backgroundColor)).toBe("rgb(40, 80, 255)");
+  });
+
+  it("fits a 350 by 480 screen, the contest's mobile size, with no sideways scroll and every end button reachable", async () => {
+    const server = await serve(PACK, `${INLINE}; frame-src 'self'`, { "/host.html": '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0"><iframe id="game" src="/index.html" sandbox="allow-scripts allow-pointer-lock" width="350" height="480" style="border:0;display:block"></iframe>' });
+    servers.push(server);
+    const page = await (await browser.newContext({ viewport: { width: 350, height: 480 }, hasTouch: true, isMobile: name !== "firefox" })).newPage();
+    await page.goto(`http://127.0.0.1:${port(server)}/host.html`);
+    const frame = page.frameLocator("#game");
+    await frame.locator("#run").click();
+    await expect.poll(() => frame.locator("body.playing").count(), { timeout: 10_000 }).toBe(1);
+    await page.frames().find((candidate) => candidate !== page.mainFrame())!.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await frame.locator("#give-up").click();
+    await frame.locator("#again").waitFor();
+    const sideways = await frame.locator("html").evaluate((html) => html.scrollWidth > innerWidth);
+    const box = await frame.locator("#again").boundingBox();
+    expect([sideways, box !== null && box.x >= 0 && box.x + box.width <= 350]).toEqual([false, true]);
+  });
+
   it("plays the first level by itself behind the title", async () => {
     const { page, errors } = await open(STRICT);
     await page.waitForFunction(() => document.getElementById("engine")!.textContent !== "–");

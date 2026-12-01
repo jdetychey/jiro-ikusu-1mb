@@ -2,12 +2,18 @@
 
 ## The challenge ([1mbgame.com](https://www.1mbgame.com/))
 
-- 1,048,576 bytes uncompressed, pure offline HTML, JS and CSS. Upload a build `.zip` or a single
-  `.html`; the form detects the true size, requires `index.html` and blocks executables.
-- The host serves games from an isolated origin with `connect-src 'none'`: nothing is fetched at
-  runtime, so the engine and the levels are embedded in the JS.
-- Round 1 is Dec 2026, entries from Dec 1; up to 3 games per creator, unlimited updates.
-- Not published: judging criteria, licence, AI-asset policy. Ask the organisers.
+Read again on 2026-12-01 (guide, terms, prizes): see [`SUBMISSION.md`](SUBMISSION.md).
+
+- 1,048,576 bytes, the sum of every uncompressed file in the upload; a `.zip` with `index.html` at
+  its root, or one `.html`. At most 64 files, of these extensions only: `.html .htm .js .mjs .css
+  .svg .json .glsl .txt .png .webp .woff2`.
+- Games run in `<iframe sandbox="allow-scripts allow-pointer-lock">`, an opaque origin, with
+  `connect-src 'none'`: no network, and storage must be guarded. They are tested at 350 × 480.
+- Monthly rounds close at 00:00 UTC on the 1st; the December round closes on 1 January 2027. Up to
+  3 games per account per round, unlimited updates until then.
+- Judged on Fun & Gameplay, Craft & Polish, Originality and 1 MB Cleverness, and optionally Mobile
+  Friendly. The terms license the game as MIT and grant the organisers a broad licence.
+- Not published: any AI-asset policy.
 
 ## Shape
 
@@ -88,10 +94,13 @@ core, shell, wasm and levels (`CORE_SOURCE.md`), and the client follows:
    the title; a test holds the script to a good capture on both engines), a ghost of today's best
    Run on each level (a second engine replays its journal in step), and a looping synth music
    (bass and arpeggio, with its own switch). WebKit is verified: the e2e tests pass there too.
-10. **Open:** a Dec 1 test upload to learn the host's real policy (try `pack/index.html`, then
-   `jiro-ikusu-1mb.zip`, then `jiro-ikusu-1mb-files.zip`); smooth interpolation of entity movement
-   (render only); a bigger curated campaign; the organisers' answers on judging, licence and AI
-   assets.
+10. **Done, contest fit:** the upload is checked against the guide's extension list and file count,
+    the single file names no URL, the build is tested at 350 × 480 in the contest's sandbox frame, and
+    the start buttons wait for the engine. The first real upload still shows the host's policy for
+    WebAssembly and inline scripts; the three upload forms and the TypeScript engine cover each
+    case.
+11. **Open:** smooth interpolation of entity movement
+   (render only); a bigger curated campaign; ask the organisers whether they have an AI-asset policy.
 
 ## Risks
 

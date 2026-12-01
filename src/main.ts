@@ -338,7 +338,8 @@ async function main(): Promise<void> {
     if (bestCode.seed !== run.seed || run.score > bestCode.score) save(storage, BEST_CODE_KEY, { seed: run.seed, score: run.score, code: lastCode });
     const code = element<HTMLTextAreaElement>("code");
     code.value = lastCode;
-    for (const id of ["code", "watch-run", "copy-result", "copy-link", "copy-code"]) show(id, true);
+    for (const id of ["code", "watch-run", "copy-result", "copy-code"]) show(id, true);
+    show("copy-link", linkable);
     element("copy-result").dataset.text = shareText(result);
     element("end-title").textContent = title;
   }
@@ -445,6 +446,8 @@ async function main(): Promise<void> {
     setTimeout(() => void (button.textContent = label), 1500);
   }
 
+  /** A link to this page only means something where the page has a web address, not in a sandboxed or local frame. */
+  const linkable = /^https?:$/.test(location.protocol);
   const speed = () => Number(element<HTMLSelectElement>("speed").value);
   const verifyBox = () => element<HTMLTextAreaElement>("verify-code");
 
@@ -497,7 +500,7 @@ async function main(): Promise<void> {
   element("copy-link").addEventListener("click", (event) => void copy(shareLink(location.href, lastCode), event.currentTarget as HTMLElement));
   element("copy-result").addEventListener("click", (event) => {
     const button = event.currentTarget as HTMLElement;
-    void copy(`${button.dataset.text ?? ""}\n${shareLink(location.href, lastCode)}`, button);
+    void copy(`${button.dataset.text ?? ""}${linkable ? `\n${shareLink(location.href, lastCode)}` : ""}`, button);
   });
   element("verify").addEventListener("click", () => verifyAndShow(verifyBox().value));
   element("watch").addEventListener("click", () => {
@@ -566,6 +569,8 @@ async function main(): Promise<void> {
   window.addEventListener("resize", fit);
   showStats();
   startDemo();
+
+  for (const id of ["run", "train"]) element<HTMLButtonElement>(id).disabled = false;
 
   const openSharedLink = () => {
     const shared = codeInFragment(location.hash);

@@ -10,7 +10,7 @@ network calls, no chain.
 
 Balance is measured with the main repository's playtest bots (`scripts/balance.sh`,
 [`reports/balance.md`](reports/balance.md)). The game rules are the deterministic Rust core of the main repository, compiled to a 26 KB wasm
-module embedded in the page ([`CORE_SOURCE.md`](CORE_SOURCE.md)). [`PLAN.md`](PLAN.md) has the plan.
+module embedded in the page ([`CORE_SOURCE.md`](CORE_SOURCE.md)). [`PLAN.md`](PLAN.md) has the plan and [`SUBMISSION.md`](SUBMISSION.md) the contest form and checks.
 
 ```bash
 npm install --legacy-peer-deps
