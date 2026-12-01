@@ -12,6 +12,10 @@ import { extname, join, relative } from "node:path";
 const LIMIT = 1_048_576;
 const DIST = "dist";
 const OUT = "pack";
+const MAX_FILES = 64;
+/** The extensions the contest's upload accepts (1mbgame.com/guide.html). */
+const ALLOWED = new Set([".html", ".htm", ".js", ".mjs", ".css", ".svg", ".json", ".glsl", ".txt", ".png", ".webp", ".woff2"]);
+const NOTICE = `<!-- Jiro-ikusu, MIT licence: see LICENSE.txt. The pixel font is Fusion Pixel by TakWolf, under the SIL Open Font License 1.1: see LICENSE-fusion-pixel.txt. -->\n`;
 const MIME = { ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2" };
 
 const dataUri = (path) => `data:${MIME[extname(path)] ?? "application/octet-stream"};base64,${readFileSync(join(DIST, path)).toString("base64")}`;
@@ -35,7 +39,17 @@ function inline() {
   html = html.replace(/(href|src|srcset)="([^"]+)"/g, (match, attribute, file) => (isFile(file) ? `${attribute}="${dataUri(clean(file))}"` : match));
   const left = html.match(/(?:href|src|srcset)="(?!data:|https?:|#)[^"]*"/g);
   if (left !== null) throw new Error(`references left after inlining: ${left.join(", ")}`);
-  return html;
+  const url = html.match(/https?:\/\/[^\s"'<>)]+/);
+  if (url !== null) throw new Error(`the single file names a URL, which the host's sandbox would block: ${url[0]}`);
+  return NOTICE + html;
+}
+
+/** Fails unless `entries` fit the upload form: at most MAX_FILES files, each of an allowed extension. */
+function checkUpload(name, entries) {
+  if (entries.length > MAX_FILES) throw new Error(`${name} has ${entries.length} files, over ${MAX_FILES}`);
+  const refused = entries.map(([file]) => file).filter((file) => !ALLOWED.has(extname(file)));
+  if (refused.length > 0) throw new Error(`${name} holds files the upload refuses: ${refused.join(", ")}`);
+  if (!entries.some(([file]) => file === "index.html")) throw new Error(`${name} has no index.html at its root`);
 }
 
 function files(dir) {
@@ -92,17 +106,22 @@ function zip(entries) {
 }
 
 mkdirSync(OUT, { recursive: true });
+const licences = [["LICENSE.txt", readFileSync("LICENSE")], ["LICENSE-fusion-pixel.txt", readFileSync("public/LICENSE-fusion-pixel.txt")]];
 const single = Buffer.from(inline());
 writeFileSync(join(OUT, "index.html"), single);
-writeFileSync(join(OUT, "jiro-ikusu-1mb.zip"), zip([["index.html", single]]));
+const singleZip = [["index.html", single], ...licences];
+checkUpload("jiro-ikusu-1mb.zip", singleZip);
+writeFileSync(join(OUT, "jiro-ikusu-1mb.zip"), zip(singleZip));
 const tree = files(DIST).map((path) => [relative(DIST, path), readFileSync(path)]);
-if (!tree.some(([name]) => name === "index.html")) throw new Error("dist has no index.html at its root");
-writeFileSync(join(OUT, "jiro-ikusu-1mb-files.zip"), zip(tree));
+const treeZip = [...tree.filter(([name]) => name !== "LICENSE-fusion-pixel.txt"), ...licences];
+checkUpload("jiro-ikusu-1mb-files.zip", treeZip);
+writeFileSync(join(OUT, "jiro-ikusu-1mb-files.zip"), zip(treeZip));
 
 for (const name of readdirSync(OUT)) {
   const size = statSync(join(OUT, name)).size;
   console.log(`${name}: ${size} bytes`);
 }
-const uncompressed = Math.max(single.length, tree.reduce((sum, [, data]) => sum + data.length, 0));
+const total = (entries) => entries.reduce((sum, [, data]) => sum + data.length, 0);
+const uncompressed = Math.max(total(singleZip), total(treeZip));
 console.log(`largest upload uncompressed: ${uncompressed} of ${LIMIT}`);
 if (uncompressed > LIMIT) throw new Error("an upload is over the limit");
