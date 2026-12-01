@@ -80,6 +80,23 @@ describe.each(NAMES)("the game in %s", (name) => {
     expect([sideways, box !== null && box.x >= 0 && box.x + box.width <= 350]).toEqual([false, true]);
   });
 
+  it("shows no stale numbers on the intro card of a level", async () => {
+    const { page } = await open(STRICT);
+    await page.waitForFunction(() => document.getElementById("engine")!.textContent !== "–");
+    await page.click("#run");
+    await page.waitForSelector("#card:not([hidden])");
+    expect(await page.evaluate(() => ["hud-claim", "hud-lives", "hud-time"].map((id) => document.getElementById(id)!.textContent))).toEqual(["–", "–", "–"]);
+  });
+
+  it("says why a level ended when a Run is over", async () => {
+    const { page } = await open(STRICT);
+    await page.click("#run");
+    await page.waitForFunction(() => document.body.classList.contains("playing"));
+    await giveUp(page);
+    await page.waitForSelector("#end:not([hidden])");
+    expect(await page.textContent("#end-detail")).toMatch(/gave up/);
+  });
+
   it("plays the first level by itself behind the title", async () => {
     const { page, errors } = await open(STRICT);
     await page.waitForFunction(() => document.getElementById("engine")!.textContent !== "–");
