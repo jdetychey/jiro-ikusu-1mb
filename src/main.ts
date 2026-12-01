@@ -133,6 +133,13 @@ async function main(): Promise<void> {
     startDemo();
   }
 
+  /** The HUD of the level about to start: no claim, lives or time yet, and the Run's score so far. */
+  function clearHud(label: string, score: number | undefined): void {
+    element("run-label").textContent = label;
+    element("hud-score").textContent = score === undefined ? "–" : String(score);
+    for (const id of ["hud-claim", "hud-lives", "hud-time"]) element(id).textContent = "–";
+  }
+
   /** The first level plays itself behind the title. */
   function startDemo(): void {
     stopEverything();
@@ -158,8 +165,9 @@ async function main(): Promise<void> {
     for (const id of ["title", "end", "pause"]) show(id, false);
     const knobs = next.kind === "run" ? knobsAt(next.depth) : undefined;
     element("card-title").textContent = next.kind === "run" ? `Level ${next.depth + 1}` : next.name;
+    clearHud(next.kind === "run" ? `Level ${next.depth + 1}` : next.name, next.kind === "run" ? next.score : undefined);
     element("card-detail").textContent =
-      knobs === undefined ? "Claim the target to clear the level." : `Claim ${knobs.targetBp / 100} % · ${knobs.lives} lives${knobs.minionCount > 0 ? ` · ${knobs.minionCount} minions` : ""}`;
+      knobs === undefined ? "Claim the target to clear the level." : `Claim ${knobs.targetBp / 100} % · ${knobs.lives} lives${knobs.minionCount > 0 ? ` · ${knobs.minionCount} ${knobs.minionCount === 1 ? "minion" : "minions"}` : ""}`;
     show("card", true);
     renderer.show([]);
     interrupted = () => begin(next);
@@ -305,7 +313,7 @@ async function main(): Promise<void> {
     for (const id of ["next", "watch-run", "copy-result", "copy-link", "copy-code"]) show(id, false);
     show("code", false);
     element("end-title").textContent = cleared ? "Cleared" : end;
-    element("end-detail").textContent = `Claim ${percent(claimBp)} of ${percent(targetBp)}.`;
+    element("end-detail").textContent = `${cleared ? "" : `${end}. `}Claim ${percent(claimBp)} of ${percent(targetBp)}.`;
     if (play?.kind === "run") finishRunLevel(play, journal, cleared);
     announce(`${element("end-title").textContent}. ${element("end-detail").textContent}`);
     show("end", true);
@@ -369,7 +377,7 @@ async function main(): Promise<void> {
       const journal = journals[depth];
       if (journal === undefined) {
         showMenu();
-        element("run-label").textContent = `Replay done: ${journals.length} ${journals.length === 1 ? "level" : "levels"}`;
+        element("run-label").textContent = "Replay done";
         return;
       }
       const replay = startReplay(core, generateLevel(core, codeSeed, depth), nonceFor(core, codeSeed, depth), journal);
